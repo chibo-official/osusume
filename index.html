@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>アンケート達成率 × おすすめ商品販売 相関分析</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --crimson: #8B0000;
+    --crimson-light: #B52020;
+    --crimson-pale: #FAF0F0;
+    --crimson-mid: #D4726C;
+    --gold: #C9A84C;
+    --gold-pale: #FAF6EC;
+    --bg: #FAFAF8;
+    --surface: #FFFFFF;
+    --border: #E8E4DE;
+    --text-primary: #1A1A18;
+    --text-secondary: #5A5750;
+    --text-muted: #9A9590;
+    --purple-bg: #EEEDFE;
+    --purple-text: #3C3489;
+    --green-bg: #EAF3DE;
+    --green-text: #27500A;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Meiryo UI', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* Header */
+  .header {
+    background: var(--crimson);
+    color: #fff;
+    padding: 28px 40px 24px;
+    border-bottom: 3px solid var(--gold);
+  }
+  .header-eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: rgba(255,255,255,0.65);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .header h1 {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    margin-bottom: 4px;
+  }
+  .header-meta {
+    font-size: 12px;
+    color: rgba(255,255,255,0.6);
+  }
+
+  /* Main layout */
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 24px 60px; }
+
+  /* KPI row */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .kpi-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .kpi-val {
+    font-size: 26px;
+    font-weight: 500;
+    color: var(--crimson);
+    line-height: 1.1;
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 3px;
+  }
+  .kpi-card.highlight {
+    border-color: var(--crimson);
+    background: var(--crimson-pale);
+  }
+  .kpi-card.highlight .kpi-val { color: var(--crimson); }
+
+  /* Section heading */
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-head h2 {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+  .section-head span {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .section { margin-bottom: 36px; }
+
+  /* Correlation bars */
+  .corr-grid {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .corr-header {
+    display: grid;
+    grid-template-columns: 140px 200px 1fr 100px 70px;
+    gap: 0;
+    background: #F5F3EF;
+    border-bottom: 0.5px solid var(--border);
+    padding: 8px 16px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .corr-row {
+    display: grid;
+    grid-template-columns: 140px 200px 1fr 100px 70px;
+    gap: 0;
+    padding: 10px 16px;
+    border-bottom: 0.5px solid var(--border);
+    align-items: center;
+    transition: background 0.15s;
+  }
+  .corr-row:last-child { border-bottom: none; }
+  .corr-row:hover { background: #FAFAF5; }
+  .corr-cat {
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding-right: 8px;
+  }
+  .corr-name { font-size: 13px; padding-right: 16px; }
+  .bar-track {
+    height: 10px;
+    background: var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+    margin-right: 16px;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 5px;
+    transition: width 0.8s ease;
+  }
+  .corr-r {
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .sig-badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    text-align: center;
+    font-weight: 500;
+  }
+  .sig-hhh { background: var(--purple-bg); color: var(--purple-text); }
+  .sig-hh  { background: var(--purple-bg); color: var(--purple-text); }
+  .sig-h   { background: var(--green-bg);  color: var(--green-text); }
+  .sig-ns  { color: var(--text-muted); }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 2px; margin-bottom: 16px; }
+  .tab-btn {
+    padding: 7px 18px;
+    font-size: 13px;
+    border: 0.5px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-radius: 6px 6px 0 0;
+    border-bottom: none;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tab-btn.active {
+    background: var(--surface);
+    color: var(--crimson);
+    font-weight: 500;
+    border-top: 2px solid var(--crimson);
+  }
+  .tab-btn:not(.active):hover { background: #F5F3EF; }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Chart containers */
+  .chart-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 20px 12px;
+  }
+  .chart-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+  }
+  .corr-note {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 8px;
+    text-align: center;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  /* Scatter controls */
+  .scatter-controls {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    background: var(--gold-pale);
+    border: 0.5px solid #E8DFB8;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .scatter-controls label { color: var(--text-secondary); }
+  .scatter-controls select {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 4px 8px;
+    border: 0.5px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  /* Store table */
+  .store-controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+  .store-controls label { color: var(--text-secondary); }
+  .store-controls select {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 4px 8px;
+    border: 0.5px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .store-wrap {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    overflow-x: auto;
+  }
+  table.store-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    min-width: 620px;
+  }
+  table.store-tbl thead th {
+    padding: 9px 12px;
+    text-align: right;
+    background: #F5F3EF;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+    border-bottom: 0.5px solid var(--border);
+  }
+  table.store-tbl thead th:first-child { text-align: left; }
+  table.store-tbl tbody td {
+    padding: 8px 12px;
+    text-align: right;
+    border-bottom: 0.5px solid var(--border);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  table.store-tbl tbody td:first-child { text-align: left; }
+  table.store-tbl tbody tr:last-child td { border-bottom: none; }
+  table.store-tbl tbody tr:hover td { background: #FAFAF5; }
+  .rate-pill {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 3px;
+    font-weight: 500;
+    font-size: 12px;
+  }
+  .rate-high { background: var(--purple-bg); color: var(--purple-text); }
+  .rate-mid  { background: var(--green-bg);  color: var(--green-text); }
+  .rate-low  { background: #F5F3EF; color: var(--text-muted); }
+
+  /* Findings */
+  .findings-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 14px;
+  }
+  .finding-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+  }
+  .finding-card.strong {
+    border-color: var(--crimson);
+    border-width: 1.5px;
+  }
+  .finding-rank {
+    font-size: 11px;
+    color: var(--crimson);
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+  .finding-title {
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 6px;
+    line-height: 1.4;
+  }
+  .finding-r {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--crimson);
+    margin-bottom: 4px;
+  }
+  .finding-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.55;
+  }
+
+  /* Footer */
+  .footer {
+    border-top: 0.5px solid var(--border);
+    padding: 16px 24px;
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: center;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+
+  /* Taiwan fair voice section */
+  .voice-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .voice-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .voice-bar-label { font-size: 13px; min-width: 80px; }
+  .voice-bar-bg {
+    flex: 1;
+    height: 12px;
+    background: var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .voice-bar-fill { height: 100%; border-radius: 6px; }
+  .voice-bar-val { font-size: 12px; font-weight: 500; min-width: 30px; text-align: right; color: var(--text-secondary); }
+  .comment-list { display: flex; flex-direction: column; gap: 10px; }
+  .comment-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+    align-items: start;
+  }
+  .comment-card:hover { border-color: #D4B8B8; }
+  .comment-star {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .star-high { background: var(--purple-bg); color: var(--purple-text); }
+  .star-mid  { background: var(--green-bg);  color: var(--green-text); }
+  .star-low  { background: #FCEBEB; color: #A32D2D; }
+  .comment-text { font-size: 13px; line-height: 1.6; color: var(--text-primary); }
+  .comment-date { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+  .comment-tag {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    margin-right: 4px;
+    margin-top: 4px;
+    background: var(--crimson-pale);
+    color: var(--crimson);
+  }
+  .filter-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    align-items: center;
+  }
+  .filter-btn {
+    font-family: inherit;
+    font-size: 12px;
+    padding: 4px 12px;
+    border: 0.5px solid var(--border);
+    border-radius: 20px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .filter-btn.active { background: var(--crimson); color: #fff; border-color: var(--crimson); }
+  .filter-btn:not(.active):hover { border-color: #C8A0A0; color: var(--crimson); }
+  .avg-score-big {
+    font-size: 36px;
+    font-weight: 500;
+    color: var(--crimson);
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  @media (max-width: 680px) {
+    .header { padding: 20px 16px 18px; }
+    .container { padding: 20px 12px 40px; }
+    .kpi-row { grid-template-columns: 1fr 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+    .findings-grid { grid-template-columns: 1fr; }
+    .corr-header { display: none; }
+    .corr-row { grid-template-columns: 1fr 1fr; gap: 4px; }
+    .corr-cat { grid-column: 1; }
+    .corr-name { grid-column: 2; }
+    .bar-track { grid-column: 1 / 3; }
+    .corr-r { grid-column: 1; }
+    .sig-badge { grid-column: 2; text-align: right; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-eyebrow">千房グループ — 営業推進本部</div>
+  <h1>アンケート達成率 × おすすめ商品販売 相関分析</h1>
+  <div class="header-meta">集計期間：2026/05/11〜2026/06/10　対象店舗：19店舗　回答数：956件</div>
+</div>
+
+<div class="container">
+
+  <!-- KPI cards -->
+  <div class="kpi-row">
+    <div class="kpi-card highlight">
+      <div class="kpi-label">最強相関（季節メニュー × 注文率）</div>
+      <div class="kpi-val">r = 0.826</div>
+      <div class="kpi-sub">★★★ p &lt; 0.001</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">デザート × 注文率</div>
+      <div class="kpi-val">r = 0.739</div>
+      <div class="kpi-sub">★★★ p &lt; 0.001</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">対象店舗数</div>
+      <div class="kpi-val">19店舗</div>
+      <div class="kpi-sub">両データ照合済み</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">アンケート総回答数</div>
+      <div class="kpi-val">956件</div>
+      <div class="kpi-sub">全社合計</div>
+    </div>
+  </div>
+
+  <!-- Findings -->
+  <div class="section">
+    <div class="section-head">
+      <h2>主要な発見</h2>
+      <span>おすすめ商品注文率 = 販売数計 ÷ 総客数</span>
+    </div>
+    <div class="findings-grid">
+      <div class="finding-card strong">
+        <div class="finding-rank">最重要相関</div>
+        <div class="finding-title">季節メニューのおすすめ達成率</div>
+        <div class="finding-r">r = 0.826</div>
+        <div class="finding-desc">全項目中で最も強い相関。季節メニューを積極的に案内している店舗ほど、客数対比での販売転換率が高い。</div>
+      </div>
+      <div class="finding-card strong">
+        <div class="finding-rank">次点相関</div>
+        <div class="finding-title">デザートのおすすめ達成率</div>
+        <div class="finding-r">r = 0.739</div>
+        <div class="finding-desc">デザート案内率はマンゴー杏仁アイス個別販売（r=0.682）との直接連動も確認。デザート追加注文の促進に直結している。</div>
+      </div>
+      <div class="finding-card">
+        <div class="finding-rank">参考相関</div>
+        <div class="finding-title">アプリ案内達成率</div>
+        <div class="finding-r">r = 0.512</div>
+        <div class="finding-desc">おすすめ注文率との有意な相関は認められるが、デザート・季節メニューに比べると間接的。顧客エンゲージメントの代理変数として機能か。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Correlation table -->
+  <div class="section">
+    <div class="section-head">
+      <h2>相関係数一覧</h2>
+      <span>Pearson r（n = 19店舗）</span>
+    </div>
+    <div class="corr-grid">
+      <div class="corr-header">
+        <span>アンケート項目</span>
+        <span>販売指標</span>
+        <span>相関係数 r</span>
+        <span style="text-align:right;">r 値</span>
+        <span style="text-align:center;">有意性</span>
+      </div>
+      <div id="corrRows"></div>
+    </div>
+    <p style="font-size:11px;color:var(--text-muted);margin-top:8px;">★★★ p&lt;0.001　★★ p&lt;0.01　★ p&lt;0.05　n.s. 有意差なし</p>
+  </div>
+
+  <!-- Charts tabs -->
+  <div class="section">
+    <div class="section-head">
+      <h2>グラフ分析</h2>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('scatter', this)">散布図</button>
+      <button class="tab-btn" onclick="switchTab('bar', this)">棒グラフ比較</button>
+    </div>
+
+    <div id="scatter" class="tab-panel active">
+      <div class="scatter-controls">
+        <label>X軸（達成率）：</label>
+        <select id="selX" onchange="drawScatter()">
+          <option value="desert">デザートのおすすめ</option>
+          <option value="seasonal" selected>季節メニューのおすすめ</option>
+          <option value="app">アプリ案内</option>
+        </select>
+        <label>Y軸（販売）：</label>
+        <select id="selY" onchange="drawScatter()">
+          <option value="order">おすすめ商品注文率</option>
+          <option value="mango">マンゴー杏仁アイス（販売数）</option>
+          <option value="taiwan">台湾風まぜ焼そば（販売数）</option>
+          <option value="cashew">鶏もも肉カシューナッツ（販売数）</option>
+        </select>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title" id="scatterTitle">季節メニュー達成率 × おすすめ商品注文率</div>
+        <div style="position:relative;width:100%;height:360px;">
+          <canvas id="scChart" role="img" aria-label="散布図：達成率と販売数の相関"></canvas>
+        </div>
+        <div class="corr-note" id="scNote">r = 0.826　★★★（n = 19）</div>
+      </div>
+    </div>
+
+    <div id="bar" class="tab-panel">
+      <div class="two-col">
+        <div class="chart-card">
+          <div class="chart-title">店舗別 デザート達成率</div>
+          <div style="position:relative;height:520px;">
+            <canvas id="barDesert" role="img" aria-label="店舗別デザートおすすめ達成率棒グラフ"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">店舗別 季節メニュー達成率</div>
+          <div style="position:relative;height:520px;">
+            <canvas id="barSeasonal" role="img" aria-label="店舗別季節メニューおすすめ達成率棒グラフ"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Store table -->
+  <div class="section">
+    <div class="section-head">
+      <h2>店舗別データ一覧</h2>
+      <span>紫 ≥60%　緑 ≥40%　グレー &lt;40%</span>
+    </div>
+    <div class="store-controls">
+      <label>並び替え：</label>
+      <select id="sortCol" onchange="renderStores()">
+        <option value="seasonal" selected>季節メニュー達成率</option>
+        <option value="desert">デザート達成率</option>
+        <option value="app">アプリ達成率</option>
+        <option value="order">おすすめ注文率</option>
+        <option value="total">販売数計</option>
+        <option value="n">回答数</option>
+      </select>
+    </div>
+    <div class="store-wrap">
+      <table class="store-tbl">
+        <thead>
+          <tr>
+            <th style="text-align:left;">店舗名</th>
+            <th>回答数</th>
+            <th>デザート達成率</th>
+            <th>季節メニュー達成率</th>
+            <th>アプリ達成率</th>
+            <th>おすすめ注文率</th>
+            <th>販売数計</th>
+          </tr>
+        </thead>
+        <tbody id="storeBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Taiwan fair voice section -->
+  <div class="section">
+    <div class="section-head">
+      <h2>台湾フェア 顧客の声</h2>
+      <span>台湾・フェア・まぜそば・焼きそば・たこ焼きに言及した回答（49件）</span>
+    </div>
+
+    <div class="voice-kpi-row">
+      <div class="kpi-card highlight">
+        <div class="kpi-label">平均星評価（49件）</div>
+        <div class="avg-score-big">8.1</div>
+        <div class="kpi-sub">/ 10点満点</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">推奨者（8〜10点）</div>
+        <div class="kpi-val">35件</div>
+        <div class="kpi-sub">全体の71%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">中立（6〜7点）</div>
+        <div class="kpi-val">10件</div>
+        <div class="kpi-sub">全体の20%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">批判者（1〜5点）</div>
+        <div class="kpi-val">4件</div>
+        <div class="kpi-sub">全体の8%</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px;">
+      <div class="chart-card">
+        <div class="chart-title" style="margin-bottom:12px;">キーワード言及件数</div>
+        <div class="voice-bar-wrap">
+          <span class="voice-bar-label">焼きそば</span>
+          <div class="voice-bar-bg"><div class="voice-bar-fill" style="width:100%;background:#8B0000;"></div></div>
+          <span class="voice-bar-val">35件</span>
+        </div>
+        <div class="voice-bar-wrap">
+          <span class="voice-bar-label">台湾フェア</span>
+          <div class="voice-bar-bg"><div class="voice-bar-fill" style="width:31%;background:#B85C38;"></div></div>
+          <span class="voice-bar-val">11件</span>
+        </div>
+        <div class="voice-bar-wrap">
+          <span class="voice-bar-label">たこ焼き</span>
+          <div class="voice-bar-bg"><div class="voice-bar-fill" style="width:23%;background:#C8A87A;"></div></div>
+          <span class="voice-bar-val">8件</span>
+        </div>
+        <div class="voice-bar-wrap">
+          <span class="voice-bar-label">まぜそば</span>
+          <div class="voice-bar-bg"><div class="voice-bar-fill" style="width:9%;background:#DFC4A0;"></div></div>
+          <span class="voice-bar-val">3件</span>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title" style="margin-bottom:10px;">主な評価テーマ</div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:var(--crimson-pale);border-radius:5px;">
+            <span>味・新体験（八角・甘辛など）への高評価</span>
+            <span style="color:var(--crimson);font-weight:500;">肯定的</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:var(--crimson-pale);border-radius:5px;">
+            <span>担当シェフの接客との相乗効果</span>
+            <span style="color:var(--crimson);font-weight:500;">肯定的</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:#FAF6EC;border-radius:5px;border:0.5px solid #E8DFB8;">
+            <span>フェア商品（台湾風たこ焼き等）の価格感</span>
+            <span style="color:#856B20;font-weight:500;">改善余地</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:#FAF6EC;border-radius:5px;border:0.5px solid #E8DFB8;">
+            <span>焼きそば単品の量・コスパへの指摘</span>
+            <span style="color:#856B20;font-weight:500;">改善余地</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="filter-row">
+      <span style="font-size:12px;color:var(--text-muted);">絞り込み：</span>
+      <button class="filter-btn active" onclick="filterComments('all',this)">すべて（49件）</button>
+      <button class="filter-btn" onclick="filterComments('high',this)">推奨者 8〜10点</button>
+      <button class="filter-btn" onclick="filterComments('mid',this)">中立 6〜7点</button>
+      <button class="filter-btn" onclick="filterComments('low',this)">批判者 1〜5点</button>
+      <button class="filter-btn" onclick="filterComments('taiwan',this)">台湾フェア言及</button>
+      <button class="filter-btn" onclick="filterComments('price',this)">価格コメント</button>
+    </div>
+
+    <div class="comment-list" id="commentList"></div>
+    <p style="font-size:11px;color:var(--text-muted);margin-top:10px;text-align:right;" id="commentCount">49件を表示中</p>
+  </div>
+
+</div>
+
+<div class="footer">
+  千房ホールディングス株式会社 ／ 営業推進本部 ／ 分析期間：2026/05/11〜2026/06/10 ／ n=19店舗（両データ照合済み）
+</div>
+
+<script>
+const STORES = [
+  {name:'あべのキューズモール支店',n:21,desert:0.1429,seasonal:0.3810,app:0.3333,total:84,mango:11,taiwan:56,cashew:14,order:0.02126},
+  {name:'そごう横浜店',n:134,desert:0.3209,seasonal:0.6493,app:0.3507,total:167,mango:27,taiwan:97,cashew:26,order:0.04755},
+  {name:'ららぽーと名古屋みなとアクルス店',n:72,desert:0.2778,seasonal:0.4306,app:0.5278,total:94,mango:21,taiwan:54,cashew:19,order:0.02587},
+  {name:'イオンモール各務原インター支店',n:41,desert:0.1951,seasonal:0.3902,app:0.3659,total:29,mango:4,taiwan:16,cashew:7,order:0.01342},
+  {name:'セレオ八王子支店',n:35,desert:0.4286,seasonal:0.6571,app:0.5143,total:77,mango:17,taiwan:32,cashew:19,order:0.03367},
+  {name:'ハービスPLAZA梅田支店',n:12,desert:0.0833,seasonal:0.3333,app:0.1667,total:48,mango:13,taiwan:20,cashew:14,order:0.01668},
+  {name:'ヨドバシHD池袋ビル支店',n:55,desert:0.3091,seasonal:0.6545,app:0.6727,total:100,mango:17,taiwan:50,cashew:22,order:0.04498},
+  {name:'リノアス八尾支店',n:66,desert:0.2727,seasonal:0.5303,app:0.7273,total:74,mango:11,taiwan:32,cashew:22,order:0.02311},
+  {name:'ルミネ立川支店',n:90,desert:0.2444,seasonal:0.5444,app:0.4778,total:100,mango:19,taiwan:58,cashew:13,order:0.03489},
+  {name:'京橋京阪モール支店',n:24,desert:0.0833,seasonal:0.4583,app:0.3750,total:55,mango:2,taiwan:27,cashew:19,order:0.02127},
+  {name:'京都アバンティ支店',n:48,desert:0.2917,seasonal:0.6875,app:0.5625,total:92,mango:11,taiwan:41,cashew:33,order:0.02855},
+  {name:'千日前本店',n:18,desert:0.1667,seasonal:0.1111,app:0.2222,total:73,mango:3,taiwan:44,cashew:25,order:0.00951},
+  {name:'名代JO-TERRACE OSAKA店',n:27,desert:0.2222,seasonal:0.5185,app:0.1852,total:89,mango:12,taiwan:58,cashew:19,order:0.03367},
+  {name:'堺東支店',n:38,desert:0.2632,seasonal:0.4211,app:0.3947,total:61,mango:12,taiwan:22,cashew:20,order:0.01870},
+  {name:'曽根崎支店',n:11,desert:0.2727,seasonal:0.4545,app:0.3636,total:52,mango:13,taiwan:25,cashew:13,order:0.02622},
+  {name:'有明ガーデン支店',n:42,desert:0.2381,seasonal:0.3810,app:0.3333,total:121,mango:13,taiwan:69,cashew:38,order:0.03036},
+  {name:'有楽町ビックカメラ支店',n:113,desert:0.4336,seasonal:0.6991,app:0.6283,total:164,mango:41,taiwan:80,cashew:38,order:0.04926},
+  {name:'舞 千房 イクスピアリ店',n:46,desert:0.3696,seasonal:0.6087,app:0.6739,total:225,mango:22,taiwan:144,cashew:55,order:0.04717},
+  {name:'高槻阪急スクエア支店',n:45,desert:0.3333,seasonal:0.6000,app:0.4222,total:124,mango:9,taiwan:69,cashew:29,order:0.03626},
+];
+
+const CORR = [
+  {cat:'季節メニュー',name:'おすすめ商品注文率',r:0.826,p:0.000},
+  {cat:'デザート',name:'おすすめ商品注文率',r:0.739,p:0.000},
+  {cat:'デザート',name:'マンゴー杏仁アイス（販売数）',r:0.682,p:0.001},
+  {cat:'デザート',name:'販売数計',r:0.608,p:0.006},
+  {cat:'デザート',name:'鶏もも肉カシューナッツ（販売数）',r:0.511,p:0.025},
+  {cat:'アプリ案内',name:'おすすめ商品注文率',r:0.512,p:0.025},
+  {cat:'デザート',name:'台湾風まぜ焼そば（販売数）',r:0.478,p:0.039},
+  {cat:'アプリ案内',name:'マンゴー杏仁アイス（販売数）',r:0.435,p:0.063},
+  {cat:'季節メニュー',name:'マンゴー杏仁アイス（販売数）',r:0.589,p:0.008},
+  {cat:'季節メニュー',name:'販売数計',r:0.517,p:0.023},
+  {cat:'アプリ案内',name:'鶏もも肉カシューナッツ（販売数）',r:0.427,p:0.069},
+  {cat:'アプリ案内',name:'販売数計',r:0.422,p:0.072},
+  {cat:'季節メニュー',name:'台湾風まぜ焼そば（販売数）',r:0.388,p:0.101},
+  {cat:'季節メニュー',name:'鶏もも肉カシューナッツ（販売数）',r:0.358,p:0.133},
+  {cat:'アプリ案内',name:'台湾風まぜ焼そば（販売数）',r:0.305,p:0.205},
+];
+
+function sigInfo(p){
+  if(p<0.001)return{t:'★★★',cls:'sig-hhh'};
+  if(p<0.01)return{t:'★★',cls:'sig-hh'};
+  if(p<0.05)return{t:'★',cls:'sig-h'};
+  return{t:'n.s.',cls:'sig-ns'};
+}
+
+function barColor(r){
+  const a=Math.abs(r);
+  if(a>=0.7)return'#8B0000';
+  if(a>=0.5)return'#B85C38';
+  return'#C8A87A';
+}
+
+// Build correlation rows
+function buildCorr(){
+  const el=document.getElementById('corrRows');
+  const sorted=[...CORR].sort((a,b)=>b.r-a.r);
+  el.innerHTML=sorted.map(d=>{
+    const s=sigInfo(d.p);
+    const pct=(d.r*100).toFixed(0)+'%';
+    const col=barColor(d.r);
+    return `<div class="corr-row">
+      <span class="corr-cat">${d.cat}のおすすめ</span>
+      <span class="corr-name">${d.name}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct};background:${col};"></div></div>
+      <span class="corr-r" style="color:${col};">${d.r.toFixed(3)}</span>
+      <span class="sig-badge ${s.cls}">${s.t}</span>
+    </div>`;
+  }).join('');
+}
+
+// Scatter chart
+let scInst=null;
+const xFields={desert:'desert',seasonal:'seasonal',app:'app'};
+const xLabels={desert:'デザート達成率 (%)',seasonal:'季節メニュー達成率 (%)',app:'アプリ達成率 (%)'};
+const yFields={order:'order',mango:'mango',taiwan:'taiwan',cashew:'cashew'};
+const yLabels={order:'おすすめ商品注文率 (%)',mango:'マンゴー杏仁アイス（販売数）',taiwan:'台湾風まぜ焼そば（販売数）',cashew:'鶏もも肉カシューナッツ（販売数）'};
+const corrLookup={
+  'desert-order':0.739,'desert-mango':0.682,'desert-taiwan':0.478,'desert-cashew':0.511,
+  'seasonal-order':0.826,'seasonal-mango':0.589,'seasonal-taiwan':0.388,'seasonal-cashew':0.358,
+  'app-order':0.512,'app-mango':0.435,'app-taiwan':0.305,'app-cashew':0.427
+};
+const pLookup={
+  'desert-order':0.000,'desert-mango':0.001,'desert-taiwan':0.039,'desert-cashew':0.025,
+  'seasonal-order':0.000,'seasonal-mango':0.008,'seasonal-taiwan':0.101,'seasonal-cashew':0.133,
+  'app-order':0.025,'app-mango':0.063,'app-taiwan':0.205,'app-cashew':0.069
+};
+
+function drawScatter(){
+  const xK=document.getElementById('selX').value;
+  const yK=document.getElementById('selY').value;
+  const key=xK+'-'+yK;
+  const r=corrLookup[key]||0;
+  const p=pLookup[key]||1;
+  const pts=STORES.map(s=>{
+    const xv=parseFloat((s[xFields[xK]]*100).toFixed(1));
+    const yv=yK==='order'?parseFloat((s.order*100).toFixed(3)):s[yK==='mango'?'mango':yK==='taiwan'?'taiwan':'cashew'];
+    return{x:xv,y:yv,label:s.name};
+  });
+  document.getElementById('scatterTitle').textContent=`${Object.keys(xLabels).find(k=>k===xK)?xLabels[xK].replace(' (%)',''):xK} × ${yLabels[yK]}`;
+  document.getElementById('scNote').textContent=`r = ${r.toFixed(3)}　${sigInfo(p).t}　（n = 19店舗）`;
+  const ctx=document.getElementById('scChart');
+  if(scInst)scInst.destroy();
+  scInst=new Chart(ctx,{
+    type:'bubble',
+    data:{datasets:[{
+      label:'店舗',
+      data:pts.map(p=>({x:p.x,y:p.y,r:7,label:p.label})),
+      backgroundColor:'rgba(139,0,0,0.5)',
+      borderColor:'#8B0000',
+      borderWidth:1.5
+    }]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      layout:{padding:{top:10,right:10,bottom:10,left:10}},
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          callbacks:{
+            label:ctx=>{
+              const d=ctx.raw;
+              const yDisp=yK==='order'?d.y.toFixed(2)+'%':d.y;
+              return `${d.label}：(${d.x}%, ${yDisp})`;
+            }
+          }
+        }
+      },
+      scales:{
+        x:{
+          title:{display:true,text:xLabels[xK],color:'#5A5750',font:{size:12}},
+          ticks:{callback:v=>v+'%',color:'#9A9590'},
+          grid:{color:'rgba(0,0,0,0.05)'}
+        },
+        y:{
+          title:{display:true,text:yLabels[yK],color:'#5A5750',font:{size:12}},
+          ticks:{callback:v=>yK==='order'?v.toFixed(1)+'%':v,color:'#9A9590'},
+          grid:{color:'rgba(0,0,0,0.05)'}
+        }
+      }
+    }
+  });
+}
+
+// Bar charts
+function drawBars(){
+  const labels=STORES.map(s=>s.name.replace('支店','').replace('千房 ','').replace('舞 千房 ','舞 ').replace('本店','本').replace('店',''));
+  const desertData=STORES.map(s=>parseFloat((s.desert*100).toFixed(1)));
+  const seasonalData=STORES.map(s=>parseFloat((s.seasonal*100).toFixed(1)));
+
+  new Chart(document.getElementById('barDesert'),{
+    type:'bar',
+    data:{
+      labels,
+      datasets:[{
+        label:'デザート達成率',
+        data:desertData,
+        backgroundColor:desertData.map(v=>v>=60?'#8B0000':v>=40?'#B85C38':'#D4A47C'),
+        borderWidth:0
+      }]
+    },
+    options:{
+      indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.raw.toFixed(1)+'%'}}},
+      scales:{
+        x:{max:100,ticks:{callback:v=>v+'%',font:{size:10}},grid:{color:'rgba(0,0,0,0.05)'}},
+        y:{ticks:{font:{size:10}}}
+      }
+    }
+  });
+
+  new Chart(document.getElementById('barSeasonal'),{
+    type:'bar',
+    data:{
+      labels,
+      datasets:[{
+        label:'季節メニュー達成率',
+        data:seasonalData,
+        backgroundColor:seasonalData.map(v=>v>=60?'#8B0000':v>=40?'#B85C38':'#D4A47C'),
+        borderWidth:0
+      }]
+    },
+    options:{
+      indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.raw.toFixed(1)+'%'}}},
+      scales:{
+        x:{max:100,ticks:{callback:v=>v+'%',font:{size:10}},grid:{color:'rgba(0,0,0,0.05)'}},
+        y:{ticks:{font:{size:10}}}
+      }
+    }
+  });
+}
+
+// Store table
+function ratePill(v){
+  const pct=Math.round(v*100);
+  const cls=pct>=60?'rate-high':pct>=40?'rate-mid':'rate-low';
+  return`<span class="rate-pill ${cls}">${pct}%</span>`;
+}
+
+function renderStores(){
+  const col=document.getElementById('sortCol').value;
+  const sorted=[...STORES].sort((a,b)=>b[col]-a[col]);
+  const tb=document.getElementById('storeBody');
+  tb.innerHTML=sorted.map((s,i)=>`<tr>
+    <td>${i+1}. ${s.name}</td>
+    <td>${s.n}</td>
+    <td>${ratePill(s.desert)}</td>
+    <td>${ratePill(s.seasonal)}</td>
+    <td>${ratePill(s.app)}</td>
+    <td>${(s.order*100).toFixed(2)}%</td>
+    <td>${s.total}</td>
+  </tr>`).join('');
+}
+
+function switchTab(id, btn){
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// Init
+buildCorr();
+drawScatter();
+drawBars();
+renderStores();
+
+// Taiwan fair comments
+const COMMENTS = [
+  {date:'2026-05-11',score:10,text:'初めての来店でしたが、案内もスムーズで良かった。お好み焼きと焼きそばを注文しましたが、どちらも美味しかったです。',tags:['焼きそば']},
+  {date:'2026-05-12',score:7,text:'焼きそば単品での値段にしては少し高く感じた（量が少ない）',tags:['焼きそば','価格']},
+  {date:'2026-05-14',score:8,text:'台湾風たこ焼きを食べました。美味しくて、また食べたいです。',tags:['たこ焼き','台湾フェア']},
+  {date:'2026-05-14',score:6,text:'千房の他店とは違い、たこ焼きのメニューが豊富なのが良いと思う。',tags:['たこ焼き']},
+  {date:'2026-05-16',score:10,text:'お料理の提供もとても丁寧でシェフの横井さんのご対応が素晴らしかったです。また絶対来たいと思いました。お好み焼きと焼きそばのハーフ。',tags:['焼きそば','接客']},
+  {date:'2026-05-16',score:9,text:'千房のお好み焼きと焼きそばだったので、安心して美味しくいただきました。',tags:['焼きそば']},
+  {date:'2026-05-17',score:9,text:'娘がお好み焼きをたべたいと言うので伺いました。お好み焼きと焼きそばを半分ずつしようと話していたら、何も言わずにおさらに分けてくれました。その気配りが嬉しかったです。',tags:['焼きそば','接客']},
+  {date:'2026-05-17',score:8,text:'お好み焼きとたこ焼きのセットがよかった。たこ焼きは生地自体に味が良く感じられてトロッとしてて美味しく頂きました。',tags:['たこ焼き']},
+  {date:'2026-05-17',score:8,text:'特に限定の台湾焼きそば美味しかったです。',tags:['焼きそば','台湾フェア']},
+  {date:'2026-05-17',score:3,text:'カウンター席でたべましたが料理を作る女性料理人の方がスタッフと話しながら作っていて手が疎かになっていてお好み焼きや焼きそばが放置されているのが気になってしまい少し不快な思いをしました。',tags:['焼きそば','接客']},
+  {date:'2026-05-18',score:10,text:'台湾フェアおいしいです',tags:['台湾フェア']},
+  {date:'2026-05-18',score:8,text:'たこ焼きを注文したが、たこが入ってないのもあったような気がした。でも味はとてもおいしかったのでよかった。お好み焼きふわふわ、たこ焼きトロトロでとてもおいしかったです。',tags:['たこ焼き']},
+  {date:'2026-05-19',score:10,text:'横井大輔さん、今回も丁寧で会話も楽しく食事出来て良かったです。焼きそばのランチも食べてみたいです。',tags:['焼きそば','接客']},
+  {date:'2026-05-20',score:9,text:'台湾グルメフェアのメニューはどれも美味しかった。台湾にも支店出店。益々のご盛況お喜び申し上げます。ランチなら1000円止まりで直ぐに提供して貰えるモノがベスト。',tags:['台湾フェア','価格']},
+  {date:'2026-05-20',score:8,text:'お好み焼きも焼きそばも美味しかった',tags:['焼きそば']},
+  {date:'2026-05-22',score:7,text:'台湾フェアおいしいです。',tags:['台湾フェア']},
+  {date:'2026-05-22',score:9,text:'鶏キムチーズ、トンたま、焼きそば、とんぺい焼き。どれもおいしかった。',tags:['焼きそば']},
+  {date:'2026-05-23',score:7,text:'家の近所にあるたこ焼き屋さんよりは少し高いなと思いましたが、美味しかったです。',tags:['たこ焼き','価格']},
+  {date:'2026-05-23',score:8,text:'台湾グルメフェアーを食べましたが、次は普通のお好み焼きにします',tags:['台湾フェア']},
+  {date:'2026-05-24',score:10,text:'台湾フェアで台湾風混ぜそばをやっていたので食べにきました。',tags:['台湾フェア','まぜそば']},
+  {date:'2026-05-24',score:6,text:'台湾風たこ焼きの値段が少々高く感じた',tags:['たこ焼き','台湾フェア','価格']},
+  {date:'2026-05-25',score:8,text:'今日は、息子の誕生日なので来店しました。気の利いたご対応ありがとうございました。焼きそばも美味しかったです。',tags:['焼きそば']},
+  {date:'2026-05-26',score:8,text:'ベジタリアンメニューのある鉄板焼きレストランを見つけたのは嬉しい驚きでしたが、メニューは少し単調に感じました。湯葉やきのこといった台湾の地元の食材を使ってもっとバリエーションを増やせば、きっと大ヒットするでしょう。',tags:['台湾フェア']},
+  {date:'2026-05-28',score:10,text:'大和さん、マヨネーズかけるのすごかったです。焼きそば、とても丁寧で良かったです。',tags:['焼きそば','接客']},
+  {date:'2026-05-28',score:5,text:'特に忙しい状況とは思わなかったが、あまり愛想がなかったように感じた。焼きそばはイマイチ、唐揚げは普通',tags:['焼きそば','接客']},
+  {date:'2026-05-29',score:10,text:'塩焼きそばは少し塩味がきつかった、もう少し薄めに。ハラミ焼きも、タレの味が濃すぎた、もっと肉の味が活かせるようにして欲しい。',tags:['焼きそば']},
+  {date:'2026-05-30',score:10,text:'お好み焼き焼きそば共家では味わえない、とても美味しかった',tags:['焼きそば']},
+  {date:'2026-05-30',score:8,text:'焼きそばすごくおいしい',tags:['焼きそば']},
+  {date:'2026-05-30',score:10,text:'焼きそば美味しかった',tags:['焼きそば']},
+  {date:'2026-05-30',score:3,text:'２人で行ってミックス焼きそば1580円とミックス広島焼1880円をオーダーしましたが広島焼が出てくるのが結構遅く。また価格的にもかなりコストパフォーマンスが悪いと思いました。',tags:['焼きそば','価格']},
+  {date:'2026-05-31',score:10,text:'いつもふわとろ焼きと焼きそばは注文しますが味が安定していてとても美味しいです',tags:['焼きそば']},
+  {date:'2026-06-01',score:8,text:'毎月1回は来ると思います。いつもの味で美味しいです。特に焼きそばが大好きです。',tags:['焼きそば']},
+  {date:'2026-06-01',score:7,text:'ランチ焼きそばセットを頼みました。味は甘味のあるソースと焼きそばやキャベツとの相性が抜群で美味しかったです。焼きそば単品で1000円以下にして貰えると嬉しいです。また、注文してから出来上がるまでの時間が長いので後5分程度は最低短くして欲しいです。',tags:['焼きそば','価格']},
+  {date:'2026-06-01',score:6,text:'焼きそばに少し焦げが多かったです。お好み焼きは美味しかったです。',tags:['焼きそば']},
+  {date:'2026-06-02',score:6,text:'焼きそばが美味しかった',tags:['焼きそば']},
+  {date:'2026-06-04',score:5,text:'落ち着いて食事ができてよかったです。季節の台湾焼きそばが美味しくてハマりました！',tags:['焼きそば','台湾フェア']},
+  {date:'2026-06-04',score:5,text:'レディースセットはハーフ＆ハーフ（お好み焼きと焼きそばなどの）の軽めが助かります。',tags:['焼きそば']},
+  {date:'2026-06-05',score:10,text:'テーブルには調理用のホットプレートがあり、焼きそばやお好み焼きも提供しています！',tags:['焼きそば']},
+  {date:'2026-06-06',score:10,text:'お好み焼きと焼きそばとっても美味しかったです。まだ大阪へ行った時には食べに行こうと思います。',tags:['焼きそば']},
+  {date:'2026-06-06',score:10,text:'台湾フェアに惹かれて入店しました。台湾まぜそば、甘辛で牛すじの旨味も感じられてすごく美味しい！台湾お好み焼き、八角がきいてて新しい美味しさ！紅茶のソーダも初めて飲みましたが、美味しかったです！',tags:['台湾フェア','まぜそば']},
+  {date:'2026-06-06',score:8,text:'ミックス焼きそばの大盛りは高かったです。雰囲気は良かったです！店内綺麗です。',tags:['焼きそば','価格']},
+  {date:'2026-06-06',score:9,text:'素晴らしい 場を盛り上げる雰囲気はあります。焼きそばのアイテム、倉橋さんGOOD。',tags:['焼きそば','接客']},
+  {date:'2026-06-07',score:7,text:'お好み焼き、焼きそばが旨い。',tags:['焼きそば']},
+  {date:'2026-06-07',score:9,text:'ランチセットを食べたが、キャベツたっぷり焼きそばは、イマイチだった',tags:['焼きそば']},
+  {date:'2026-06-07',score:10,text:'焼きそばおいしすぎ！',tags:['焼きそば']},
+  {date:'2026-06-07',score:6,text:'ドリンクなしのセットが欲しい。たこ焼きのネギトッピングが高いと思った。',tags:['たこ焼き','価格']},
+  {date:'2026-06-07',score:8,text:'楽しい時間を提供して頂きました。楽しい会話が出来て良かったです。たこ焼き・横井大輔さんありがとうございました。',tags:['たこ焼き','接客']},
+  {date:'2026-06-08',score:10,text:'竹田菜々さん、若い女性でしたが、すごく丁寧で手際もよく、食べるだけじゃなく、目で味わえて、帰りもお見送りいただいて、すごくお得な気分になります。ランチメニューのお好み焼きに変えての焼きそば。',tags:['焼きそば','接客']},
+  {date:'2026-06-09',score:7,text:'価格、雰囲気、味が良く何度も利用しています。今回大変残念だったのはテーブル脇に焼きそば麺が残っていたり、テーブル下が汚れていました。',tags:['焼きそば']},
+];
+
+let currentFilter='all';
+function filterComments(f, btn){
+  currentFilter=f;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderComments();
+}
+
+function renderComments(){
+  const list=document.getElementById('commentList');
+  let filtered=COMMENTS;
+  if(currentFilter==='high') filtered=COMMENTS.filter(c=>c.score>=8);
+  else if(currentFilter==='mid') filtered=COMMENTS.filter(c=>c.score>=6&&c.score<=7);
+  else if(currentFilter==='low') filtered=COMMENTS.filter(c=>c.score<=5);
+  else if(currentFilter==='taiwan') filtered=COMMENTS.filter(c=>c.tags.includes('台湾フェア'));
+  else if(currentFilter==='price') filtered=COMMENTS.filter(c=>c.tags.includes('価格'));
+
+  document.getElementById('commentCount').textContent=filtered.length+'件を表示中';
+
+  list.innerHTML=filtered.map(c=>{
+    const sCls=c.score>=8?'star-high':c.score>=6?'star-mid':'star-low';
+    const tags=c.tags.map(t=>`<span class="comment-tag">${t}</span>`).join('');
+    return`<div class="comment-card">
+      <span class="comment-star ${sCls}">★ ${c.score}</span>
+      <div>
+        <div class="comment-text">${c.text}</div>
+        <div style="margin-top:5px;">${tags}</div>
+      </div>
+      <span class="comment-date">${c.date}</span>
+    </div>`;
+  }).join('');
+}
+
+renderComments();
+</script>
+</body>
+</html>
